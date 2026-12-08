@@ -120,6 +120,42 @@ func TestGeneratedRoutesArePermissionGuarded(t *testing.T) {
 	require.Contains(t, content, "ctx.MW.RequirePermission(permissions.BlogPostDelete)")
 }
 
+func TestGeneratedInterfacesAndTestsUseMoqMocks(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	writeTestRegistry(t, tempDir)
+
+	gen := NewModuleGenerator(tempDir, false)
+	require.NoError(t, gen.GenerateModule("blog_post"))
+	moduleDir := filepath.Join(tempDir, "blog_post")
+
+	read := func(parts ...string) string {
+		raw, err := os.ReadFile(filepath.Join(append([]string{moduleDir}, parts...)...))
+		require.NoError(t, err)
+		return string(raw)
+	}
+
+	// Both mockable interfaces carry the directive `make mocks` runs, matching
+	// the hand-written modules.
+	require.Contains(t, read("service", "service.go"),
+		"//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . BlogPostService")
+	require.Contains(t, read("repository", "repository.go"),
+		"//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . BlogPostRepository")
+
+	// Generated tests consume the generated mocks instead of declaring their
+	// own hand-written ones.
+	controllerTest := read("controller", "controller_test.go")
+	require.Contains(t, controllerTest, `"github.com/PhantomX7/athleton/internal/modules/blog_post/service/mocks"`)
+	require.Contains(t, controllerTest, "blogpostmocks.BlogPostServiceMock{")
+	require.NotContains(t, controllerTest, "type mock")
+
+	serviceTest := read("service", "service_test.go")
+	require.Contains(t, serviceTest, `"github.com/PhantomX7/athleton/internal/modules/blog_post/repository/mocks"`)
+	require.Contains(t, serviceTest, "blogpostmocks.BlogPostRepositoryMock{")
+	require.NotContains(t, serviceTest, "type mock")
+}
+
 // requireGeneratedModuleFiles asserts the full generated file layout exists
 // and that every file is non-empty.
 func requireGeneratedModuleFiles(t *testing.T, moduleDir string) {

@@ -60,6 +60,7 @@ func main() {
 	modelsPath := filepath.Join(projectRoot, "internal", "models")
 	dtoPath := filepath.Join(projectRoot, "internal", "dto")
 	permissionsPath := filepath.Join(projectRoot, "pkg", "constants", "permissions", "permissions.go")
+	schemaLoaderPath := filepath.Join(projectRoot, "database", "main.go")
 
 	// Generate the module
 	moduleGen := generator.NewModuleGenerator(modulesPath, force)
@@ -92,25 +93,45 @@ func main() {
 		}
 	}
 
+	// Converted names for the follow-up steps and the summary below.
+	moduleData := converter.ConvertModuleData(moduleName)
+
+	// Migrations only see models listed in the schema loader. Register the new
+	// one so `make migrate-create` picks the table up without a manual edit.
+	schemaRegistered := false
+	if generateModel {
+		schemaGen := generator.NewSchemaGenerator(schemaLoaderPath)
+		if err := schemaGen.RegisterModel(moduleName); err != nil {
+			log.Printf("WARNING: failed to register the model for migrations: %v", err)
+			log.Printf("Add it to schemaModules() in database/main.go by hand before running `make migrate-create`.")
+		} else {
+			schemaRegistered = true
+		}
+	}
+
 	// The generated controller references typed field helpers from
 	// internal/generated, which only exist after the GORM CLI runs over the new
 	// model. Refresh them now so the project compiles immediately.
 	if generateModel {
 		fmt.Println("Refreshing GORM field helpers (go generate ./internal/models/...)")
-		cmd := exec.CommandContext(context.Background(), "go", "generate", "./internal/models/...")
-		cmd.Dir = projectRoot
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		if err := runGoGenerate(projectRoot, "./internal/models/..."); err != nil {
 			log.Printf("WARNING: failed to refresh field helpers: %v", err)
 			log.Printf("Run `make gorm-gen` manually — the generated controller will not compile until you do.")
 		}
 	}
 
+	// The generated tests use moq mocks of the new service and repository
+	// interfaces. Generate them last: moq type-checks the module, which needs
+	// the model, DTO, and field helpers above to exist.
+	modulePattern := "./internal/modules/" + moduleData.SnakeCase + "/..."
+	fmt.Printf("Generating interface mocks (go generate -run moq %s)\n", modulePattern)
+	if err := runGoGenerate(projectRoot, "-run", "moq", modulePattern); err != nil {
+		log.Printf("WARNING: failed to generate mocks: %v", err)
+		log.Printf("Run `make mocks` manually — the generated tests will not compile until you do.")
+	}
+
 	fmt.Println("\n✅ Generation completed successfully!")
 
-	// Get converted module data for display
-	moduleData := converter.ConvertModuleData(moduleName)
 	fmt.Printf("📦 Module created at: %s\n", filepath.Join(modulesPath, moduleData.SnakeCase))
 
 	if generateModel {
@@ -125,6 +146,10 @@ func main() {
 		fmt.Printf("🔐 CRUD permissions registered in: %s (%s:create/read/update/delete)\n", permissionsPath, moduleData.SnakeCase)
 	}
 
+	if schemaRegistered {
+		fmt.Printf("🧱 Model registered for migrations in: %s\n", schemaLoaderPath)
+	}
+
 	fmt.Println("\n📝 Case conversions applied:")
 	fmt.Printf("  • Package name: %s (snake_case)\n", moduleData.SnakeCase)
 	fmt.Printf("  • Struct names: %s (PascalCase)\n", moduleData.PascalCase)
@@ -137,8 +162,19 @@ func main() {
 		fmt.Println("3. Assign the new permissions to admin roles (root bypasses permission checks)")
 	}
 	if generateModel {
-		fmt.Println("4. Run database migrations if needed")
+		fmt.Printf("4. Create and apply the migration: make migrate-create name=create_%s_table, then make migrate-up\n", moduleData.TableName)
 	}
+	fmt.Println("5. Regenerate the API docs: make swag")
+}
+
+// runGoGenerate runs `go generate` with the given arguments from the project
+// root, streaming its output.
+func runGoGenerate(projectRoot string, args ...string) error {
+	cmd := exec.CommandContext(context.Background(), "go", append([]string{"generate"}, args...)...)
+	cmd.Dir = projectRoot
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 // showHelp displays the help message
@@ -170,7 +206,9 @@ func showHelp() {
 	fmt.Println()
 	fmt.Println("The generator automatically detects your input format and applies")
 	fmt.Println("the appropriate case conversions for Go naming conventions.")
-	fmt.Println("New modules are added to internal/modules/modules.go automatically.")
+	fmt.Println("New modules are added to internal/modules/modules.go automatically, their")
+	fmt.Println("models are registered for migrations in database/main.go, and moq mocks")
+	fmt.Println("are generated for the new service and repository interfaces.")
 }
 
 // getProjectRoot finds the project root directory by looking for go.mod

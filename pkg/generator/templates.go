@@ -215,6 +215,8 @@ import (
 	"github.com/PhantomX7/athleton/pkg/response"
 )
 
+//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Service
+
 // {{.PascalCase}}Service defines the business operations for {{.KebabCase}} resources.
 type {{.PascalCase}}Service interface {
 	Index(ctx context.Context, pg *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error)
@@ -256,8 +258,10 @@ func (s *{{.CamelCase}}Service) Index(ctx context.Context, pg *pagination.Pagina
 
 // Create persists a new {{.LowerCase}} resource.
 func (s *{{.CamelCase}}Service) Create(ctx context.Context, req *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
+	// Map request fields explicitly; extend this as the model grows.
 	entity := &models.{{.PascalCase}}{
-		// TODO: map fields from req explicitly, e.g. Name: req.Name
+		Name:        req.Name,
+		Description: req.Description,
 	}
 
 	if err := s.{{.CamelCase}}Repository.Create(ctx, entity); err != nil {
@@ -275,8 +279,13 @@ func (s *{{.CamelCase}}Service) Update(ctx context.Context, {{.CamelCase}}ID uin
 		return nil, err
 	}
 
-	// TODO: apply req fields onto entity explicitly, e.g.:
-	//   if req.Name != nil { entity.Name = *req.Name }
+	// Apply only the fields the request sets; extend this as the model grows.
+	if req.Name != nil {
+		entity.Name = *req.Name
+	}
+	if req.Description != nil {
+		entity.Description = *req.Description
+	}
 
 	if err := s.{{.CamelCase}}Repository.Update(ctx, entity); err != nil {
 		return nil, err
@@ -316,6 +325,8 @@ import (
 	"gorm.io/gorm"
 )
 
+//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Repository
+
 // {{.PascalCase}}Repository defines the persistence operations for {{.KebabCase}} resources.
 type {{.PascalCase}}Repository interface {
 	repository.Repository[models.{{.PascalCase}}]
@@ -350,62 +361,17 @@ import (
 	"github.com/PhantomX7/athleton/internal/dto"
 	"github.com/PhantomX7/athleton/internal/models"
 	"github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/controller"
-	{{.LowerCase}}service "github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/service"
+	{{.LowerCase}}mocks "github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/service/mocks"
 	cerrors "github.com/PhantomX7/athleton/pkg/errors"
 	"github.com/PhantomX7/athleton/pkg/pagination"
 	"github.com/PhantomX7/athleton/pkg/response"
 )
 
-type mock{{.PascalCase}}Service struct {
-	indexFn    func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error)
-	createFn   func(context.Context, *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error)
-	updateFn   func(context.Context, uint, *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error)
-	deleteFn   func(context.Context, uint) error
-	findByIDFn func(context.Context, uint) (*models.{{.PascalCase}}, error)
-}
-
-func (m *mock{{.PascalCase}}Service) Index(ctx context.Context, pg *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error) {
-	if m.indexFn == nil {
-		panic("unexpected Index call")
-	}
-	return m.indexFn(ctx, pg)
-}
-
-func (m *mock{{.PascalCase}}Service) Create(ctx context.Context, req *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
-	if m.createFn == nil {
-		panic("unexpected Create call")
-	}
-	return m.createFn(ctx, req)
-}
-
-func (m *mock{{.PascalCase}}Service) Update(ctx context.Context, {{.CamelCase}}ID uint, req *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error) {
-	if m.updateFn == nil {
-		panic("unexpected Update call")
-	}
-	return m.updateFn(ctx, {{.CamelCase}}ID, req)
-}
-
-func (m *mock{{.PascalCase}}Service) Delete(ctx context.Context, {{.CamelCase}}ID uint) error {
-	if m.deleteFn == nil {
-		panic("unexpected Delete call")
-	}
-	return m.deleteFn(ctx, {{.CamelCase}}ID)
-}
-
-func (m *mock{{.PascalCase}}Service) FindByID(ctx context.Context, {{.CamelCase}}ID uint) (*models.{{.PascalCase}}, error) {
-	if m.findByIDFn == nil {
-		panic("unexpected FindByID call")
-	}
-	return m.findByIDFn(ctx, {{.CamelCase}}ID)
-}
-
-var _ {{.LowerCase}}service.{{.PascalCase}}Service = (*mock{{.PascalCase}}Service)(nil)
-
 func Test{{.PascalCase}}ControllerIndexReturnsPaginatedResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		indexFn: func(ctx context.Context, pg *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		IndexFunc: func(ctx context.Context, pg *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error) {
 			require.NotNil(t, ctx)
 			require.Equal(t, 2, pg.Limit)
 			require.Equal(t, 4, pg.Offset)
@@ -437,8 +403,8 @@ func Test{{.PascalCase}}ControllerIndexPropagatesServiceError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	expectedErr := errors.New("service failed")
-	svc := &mock{{.PascalCase}}Service{
-		indexFn: func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		IndexFunc: func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, response.Meta, error) {
 			return nil, response.Meta{}, expectedErr
 		},
 	}
@@ -457,8 +423,8 @@ func Test{{.PascalCase}}ControllerIndexPropagatesServiceError(t *testing.T) {
 func Test{{.PascalCase}}ControllerCreateReturnsCreatedResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		createFn: func(ctx context.Context, req *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		CreateFunc: func(ctx context.Context, req *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
 			require.Equal(t, "New Name", req.Name)
 			require.Equal(t, "content", req.Description)
 			created := &models.{{.PascalCase}}{Name: req.Name, Description: req.Description}
@@ -489,8 +455,8 @@ func Test{{.PascalCase}}ControllerCreateReturnsCreatedResponse(t *testing.T) {
 func Test{{.PascalCase}}ControllerCreateRejectsInvalidPayload(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		createFn: func(context.Context, *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		CreateFunc: func(context.Context, *dto.{{.PascalCase}}CreateRequest) (*models.{{.PascalCase}}, error) {
 			t.Fatal("Create should not be called for invalid payloads")
 			return nil, nil
 		},
@@ -513,8 +479,8 @@ func Test{{.PascalCase}}ControllerCreateRejectsInvalidPayload(t *testing.T) {
 func Test{{.PascalCase}}ControllerUpdateReturnsUpdatedResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		updateFn: func(ctx context.Context, {{.CamelCase}}ID uint, req *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		UpdateFunc: func(ctx context.Context, {{.CamelCase}}ID uint, req *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error) {
 			require.Equal(t, uint(5), {{.CamelCase}}ID)
 			require.NotNil(t, req.Name)
 			require.Equal(t, "Renamed", *req.Name)
@@ -544,8 +510,8 @@ func Test{{.PascalCase}}ControllerUpdateReturnsUpdatedResponse(t *testing.T) {
 func Test{{.PascalCase}}ControllerUpdateRejectsInvalidID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		updateFn: func(context.Context, uint, *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		UpdateFunc: func(context.Context, uint, *dto.{{.PascalCase}}UpdateRequest) (*models.{{.PascalCase}}, error) {
 			t.Fatal("Update should not be called for invalid ids")
 			return nil, nil
 		},
@@ -566,8 +532,8 @@ func Test{{.PascalCase}}ControllerUpdateRejectsInvalidID(t *testing.T) {
 func Test{{.PascalCase}}ControllerDeleteReturnsSuccessResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		deleteFn: func(ctx context.Context, {{.CamelCase}}ID uint) error {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		DeleteFunc: func(ctx context.Context, {{.CamelCase}}ID uint) error {
 			require.Equal(t, uint(8), {{.CamelCase}}ID)
 			return nil
 		},
@@ -590,8 +556,8 @@ func Test{{.PascalCase}}ControllerDeleteReturnsSuccessResponse(t *testing.T) {
 func Test{{.PascalCase}}ControllerFindByIDReturns{{.PascalCase}}(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		findByIDFn: func(ctx context.Context, {{.CamelCase}}ID uint) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		FindByIDFunc: func(ctx context.Context, {{.CamelCase}}ID uint) (*models.{{.PascalCase}}, error) {
 			require.Equal(t, uint(2), {{.CamelCase}}ID)
 			found := &models.{{.PascalCase}}{Name: "Found"}
 			found.ID = 2
@@ -616,8 +582,8 @@ func Test{{.PascalCase}}ControllerFindByIDReturns{{.PascalCase}}(t *testing.T) {
 func Test{{.PascalCase}}ControllerFindByIDRejectsInvalidID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	svc := &mock{{.PascalCase}}Service{
-		findByIDFn: func(context.Context, uint) (*models.{{.PascalCase}}, error) {
+	svc := &{{.LowerCase}}mocks.{{.PascalCase}}ServiceMock{
+		FindByIDFunc: func(context.Context, uint) (*models.{{.PascalCase}}, error) {
 			t.Fatal("FindByID should not be called for invalid ids")
 			return nil, nil
 		},
@@ -648,7 +614,7 @@ import (
 
 	"github.com/PhantomX7/athleton/internal/dto"
 	"github.com/PhantomX7/athleton/internal/models"
-	{{.LowerCase}}repository "github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/repository"
+	{{.LowerCase}}mocks "github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/repository/mocks"
 	"github.com/PhantomX7/athleton/internal/modules/{{.SnakeCase}}/service"
 	cerrors "github.com/PhantomX7/athleton/pkg/errors"
 	"github.com/PhantomX7/athleton/pkg/logger"
@@ -656,59 +622,6 @@ import (
 	"github.com/PhantomX7/athleton/pkg/repository"
 	"github.com/PhantomX7/athleton/pkg/response"
 )
-
-type mock{{.PascalCase}}Repository struct {
-	createFn   func(context.Context, *models.{{.PascalCase}}) error
-	updateFn   func(context.Context, *models.{{.PascalCase}}) error
-	deleteFn   func(context.Context, *models.{{.PascalCase}}) error
-	findByIDFn func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error)
-	findAllFn  func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, error)
-	countFn    func(context.Context, *pagination.Pagination) (int64, error)
-}
-
-func (m *mock{{.PascalCase}}Repository) Create(ctx context.Context, entity *models.{{.PascalCase}}) error {
-	if m.createFn == nil {
-		panic("unexpected Create call")
-	}
-	return m.createFn(ctx, entity)
-}
-
-func (m *mock{{.PascalCase}}Repository) Update(ctx context.Context, entity *models.{{.PascalCase}}) error {
-	if m.updateFn == nil {
-		panic("unexpected Update call")
-	}
-	return m.updateFn(ctx, entity)
-}
-
-func (m *mock{{.PascalCase}}Repository) Delete(ctx context.Context, entity *models.{{.PascalCase}}) error {
-	if m.deleteFn == nil {
-		panic("unexpected Delete call")
-	}
-	return m.deleteFn(ctx, entity)
-}
-
-func (m *mock{{.PascalCase}}Repository) FindByID(ctx context.Context, id uint, preloads ...repository.Association) (*models.{{.PascalCase}}, error) {
-	if m.findByIDFn == nil {
-		panic("unexpected FindByID call")
-	}
-	return m.findByIDFn(ctx, id, preloads...)
-}
-
-func (m *mock{{.PascalCase}}Repository) FindAll(ctx context.Context, pg *pagination.Pagination) ([]*models.{{.PascalCase}}, error) {
-	if m.findAllFn == nil {
-		panic("unexpected FindAll call")
-	}
-	return m.findAllFn(ctx, pg)
-}
-
-func (m *mock{{.PascalCase}}Repository) Count(ctx context.Context, pg *pagination.Pagination) (int64, error) {
-	if m.countFn == nil {
-		panic("unexpected Count call")
-	}
-	return m.countFn(ctx, pg)
-}
-
-var _ {{.LowerCase}}repository.{{.PascalCase}}Repository = (*mock{{.PascalCase}}Repository)(nil)
 
 func strPtr(s string) *string {
 	return &s
@@ -728,15 +641,15 @@ func Test{{.PascalCase}}ServiceIndexReturnsEntitiesAndMeta(t *testing.T) {
 	setupLogger(t)
 
 	pg := pagination.NewPagination(map[string][]string{"limit": {"2"}}, nil, pagination.PaginationOptions{})
-	repo := &mock{{.PascalCase}}Repository{
-		findAllFn: func(ctx context.Context, gotPg *pagination.Pagination) ([]*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindAllFunc: func(ctx context.Context, gotPg *pagination.Pagination) ([]*models.{{.PascalCase}}, error) {
 			require.Same(t, pg, gotPg)
 			return []*models.{{.PascalCase}}{
 				{Name: "first"},
 				{Name: "second"},
 			}, nil
 		},
-		countFn: func(ctx context.Context, gotPg *pagination.Pagination) (int64, error) {
+		CountFunc: func(ctx context.Context, gotPg *pagination.Pagination) (int64, error) {
 			require.Same(t, pg, gotPg)
 			return 5, nil
 		},
@@ -757,11 +670,11 @@ func Test{{.PascalCase}}ServiceIndexReturnsRepositoryError(t *testing.T) {
 	setupLogger(t)
 
 	expectedErr := errors.New("find all failed")
-	repo := &mock{{.PascalCase}}Repository{
-		findAllFn: func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindAllFunc: func(context.Context, *pagination.Pagination) ([]*models.{{.PascalCase}}, error) {
 			return nil, expectedErr
 		},
-		countFn: func(context.Context, *pagination.Pagination) (int64, error) {
+		CountFunc: func(context.Context, *pagination.Pagination) (int64, error) {
 			t.Fatal("Count should not be called when FindAll fails")
 			return 0, nil
 		},
@@ -779,8 +692,8 @@ func Test{{.PascalCase}}ServiceIndexReturnsRepositoryError(t *testing.T) {
 func Test{{.PascalCase}}ServiceCreateCopiesRequestAndPersists(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		createFn: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		CreateFunc: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
 			require.Equal(t, "New Name", entity.Name)
 			require.Equal(t, "fresh content", entity.Description)
 			entity.ID = 9
@@ -804,8 +717,8 @@ func Test{{.PascalCase}}ServiceCreateReturnsRepositoryError(t *testing.T) {
 	setupLogger(t)
 
 	expectedErr := errors.New("insert failed")
-	repo := &mock{{.PascalCase}}Repository{
-		createFn: func(context.Context, *models.{{.PascalCase}}) error {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		CreateFunc: func(context.Context, *models.{{.PascalCase}}) error {
 			return expectedErr
 		},
 	}
@@ -821,14 +734,14 @@ func Test{{.PascalCase}}ServiceCreateReturnsRepositoryError(t *testing.T) {
 func Test{{.PascalCase}}ServiceUpdateAppliesChanges(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
 			require.Equal(t, uint(4), id)
 			existing := &models.{{.PascalCase}}{Name: "Old", Description: "old text"}
 			existing.ID = 4
 			return existing, nil
 		},
-		updateFn: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
+		UpdateFunc: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
 			require.Equal(t, uint(4), entity.ID)
 			require.Equal(t, "Updated", entity.Name)
 			// Omitted fields (nil pointers) must keep their current value.
@@ -850,8 +763,8 @@ func Test{{.PascalCase}}ServiceUpdateAppliesChanges(t *testing.T) {
 func Test{{.PascalCase}}ServiceUpdatePropagatesNotFound(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
 			return nil, cerrors.NewNotFoundError("{{.LowerCase}} not found")
 		},
 	}
@@ -867,13 +780,13 @@ func Test{{.PascalCase}}ServiceUpdatePropagatesNotFound(t *testing.T) {
 func Test{{.PascalCase}}ServiceDeleteRemovesEntity(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
 			existing := &models.{{.PascalCase}}{Name: "Doomed"}
 			existing.ID = id
 			return existing, nil
 		},
-		deleteFn: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
+		DeleteFunc: func(ctx context.Context, entity *models.{{.PascalCase}}) error {
 			require.Equal(t, uint(6), entity.ID)
 			return nil
 		},
@@ -887,8 +800,8 @@ func Test{{.PascalCase}}ServiceDeleteRemovesEntity(t *testing.T) {
 func Test{{.PascalCase}}ServiceDeletePropagatesNotFound(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
 			return nil, cerrors.NewNotFoundError("{{.LowerCase}} not found")
 		},
 	}
@@ -903,8 +816,8 @@ func Test{{.PascalCase}}ServiceDeletePropagatesNotFound(t *testing.T) {
 func Test{{.PascalCase}}ServiceFindByIDReturnsEntity(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(ctx context.Context, id uint, _ ...repository.Association) (*models.{{.PascalCase}}, error) {
 			require.Equal(t, uint(2), id)
 			existing := &models.{{.PascalCase}}{Name: "Found"}
 			existing.ID = 2
@@ -923,8 +836,8 @@ func Test{{.PascalCase}}ServiceFindByIDReturnsEntity(t *testing.T) {
 func Test{{.PascalCase}}ServiceFindByIDPropagatesNotFound(t *testing.T) {
 	setupLogger(t)
 
-	repo := &mock{{.PascalCase}}Repository{
-		findByIDFn: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
+	repo := &{{.LowerCase}}mocks.{{.PascalCase}}RepositoryMock{
+		FindByIDFunc: func(context.Context, uint, ...repository.Association) (*models.{{.PascalCase}}, error) {
 			return nil, cerrors.NewNotFoundError("{{.LowerCase}} not found")
 		},
 	}

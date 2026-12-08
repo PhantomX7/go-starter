@@ -6,7 +6,7 @@ Go API service built on [gin](https://github.com/gin-gonic/gin), [GORM](https://
 
 - **Go** 1.26+ (toolchain pinned to 1.26.4 in `go.mod`)
 - **PostgreSQL** 14+ (configurable via `DATABASE_DRIVER`)
-- **Atlas CLI** — `curl -sSf https://atlasgo.sh | sh` (used by `make migrate-*`)
+- **Atlas CLI** — `curl -sSf https://atlasgo.sh | sh` (used by `make migrate-up`, `migrate-down`, `migrate-status` and `migrate-hash`; creating a migration with `make migrate-create` does not need it)
 - **swag** (optional, for regenerating API docs) — `go install github.com/swaggo/swag/cmd/swag@latest`
 
 Dev tooling installed via Make targets:
@@ -33,11 +33,13 @@ Swagger UI is served at `http://localhost:${SERVER_PORT}/swagger/index.html` onc
 ```
 cmd/              Entry points
   main.go           API server bootstrap (fx wiring)
-  generate/         Module scaffolder — `make module name=foo`
+  generate/         Module scaffolder — `make module module_name=foo`
+  migrate-create/   Migration generator — `make migrate-create name=add_foo`
 database/
-  main.go           GORM connection + Atlas loader entrypoint
-  migrations/       Atlas-generated SQL migrations (golang-migrate format)
-  schema/           GORM models exposed to Atlas for diffing
+  main.go           Schema loader: prints the DDL for the models registered
+                    in schemaModules()
+  migrations/       Generated SQL migrations (golang-migrate format) + atlas.sum
+  schema/           Hand-written SQL the models cannot express (enum types)
   seeder/           Seed runner + per-domain seeds
 internal/         Application code (not importable by other modules)
   bootstrap/        fx providers wiring config, DB, logger, S3, bleve, etc.
@@ -85,11 +87,16 @@ The scaffolder wires everything automatically:
   [pkg/constants/permissions/permissions.go](pkg/constants/permissions/permissions.go)
   so the generated routes compile and the permissions are assignable to roles
 - refreshes the typed field helpers in [internal/generated/](internal/generated/) (`make gorm-gen`)
+- registers the model in `schemaModules()` in [database/main.go](database/main.go)
+  so `make migrate-create` sees the new table
+- adds `//go:generate` moq directives to the service and repository interfaces
+  and generates their mocks, which the scaffolded tests use
 
 Existing files are never overwritten unless `force=1` is passed. After
-scaffolding: fill in the business logic, create a migration
-(`make migrate-create`), assign the new permissions to admin roles, and grow
-the generated tests. See
+scaffolding: fill in the business logic, create and apply the migration
+(`make migrate-create name=create_widgets_table`, then `make migrate-up`),
+assign the new permissions to admin roles, run `make swag`, and grow the
+generated tests. See
 [cmd/generate/README_GENERATOR.md](cmd/generate/README_GENERATOR.md) for details.
 
 ## Make targets
@@ -106,7 +113,7 @@ the generated tests. See
 ### Database & migrations
 | Target | Description |
 | --- | --- |
-| `make migrate-create name=add_foo` | Diff GORM schema → new migration file |
+| `make migrate-create name=add_foo` | Diff GORM models against the committed migrations → new verified up/down pair |
 | `make migrate-up` | Apply pending migrations |
 | `make migrate-down` | Revert the last applied migration |
 | `make migrate-status` | Show pending vs. applied migrations |
@@ -145,17 +152,35 @@ make test-html    # HTML report from cp.out
 
 Tests run through `lefthook` on `pre-push`; CI additionally runs them with `-race` (the race detector needs a C toolchain, which not every dev machine has). To skip hooks temporarily: `git push --no-verify` (prefer fixing the failure).
 
+Everything runs on in-memory SQLite except the migration tests in
+[cmd/migrate-create/](cmd/migrate-create/), which need a local PostgreSQL whose
+role can create databases. They skip when none is reachable and always run in
+CI. One of them fails when the models and the committed migrations have drifted
+apart, so a model change without its migration does not get merged.
+
 ## Migrations
 
-Schema is declared in GORM models under [internal/models/](internal/models/). Atlas diffs those models against the current migration state to produce SQL.
+Schema is declared in GORM models under [internal/models/](internal/models/), plus the hand-written SQL in [database/schema/](database/schema/) for what the models cannot express. Migrations are generated from that, never written from scratch.
 
 ```bash
 # Edit a model, then:
-make migrate-create name=add_widget_table
+make migrate-create name=add_widget_table    # writes the .up.sql/.down.sql pair and atlas.sum
+make migrate-create name=verify_schema_sync  # must print "Schema is synced. No migration needed."
 make migrate-up
 ```
 
-Migration files live in [database/migrations/](database/migrations/) in `golang-migrate` format so they can be applied by any compatible tool in production.
+`make migrate-create` is a Go program ([cmd/migrate-create/](cmd/migrate-create/)), so it needs no Atlas CLI and no Atlas login. It:
+
+1. replays every committed `.up.sql` into a throwaway database,
+2. loads the schema the models describe into a second one,
+3. plans the up and down SQL between the two, and
+4. applies the plan to prove that it closes the gap in both directions before writing anything.
+
+It needs a local PostgreSQL on a loopback `DATABASE_HOST` whose role can create databases (it creates and drops `athleton_migrate_*` databases and never touches `DATABASE_DATABASE`), or Docker as a fallback (a temporary `postgres:15` container).
+
+A model only takes part once it is listed in `schemaModules()` in [database/main.go](database/main.go). `make module` adds new models there for you.
+
+Migration files live in [database/migrations/](database/migrations/) in `golang-migrate` format so they can be applied by any compatible tool in production. Never edit a migration that has been applied anywhere: deploys validate `atlas.sum`. Add a new migration instead.
 
 ## API docs
 

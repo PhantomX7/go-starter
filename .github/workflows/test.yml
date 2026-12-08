@@ -12,6 +12,21 @@ jobs:
   test:
     name: go test
     runs-on: ubuntu-latest
+    services:
+      # Scratch server for the migration tests (cmd/migrate-create). They create
+      # and drop their own athleton_migrate_* databases; nothing else uses it.
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -23,6 +38,16 @@ jobs:
           cache: true
 
       - name: Run tests
+        env:
+          DATABASE_HOST: localhost
+          DATABASE_PORT: 5432
+          DATABASE_USERNAME: postgres
+          DATABASE_PASSWORD: postgres
+          DATABASE_SSLMODE: disable
+          # Without a database the migration tests skip. Here they must run:
+          # one of them fails when the models and the committed migrations
+          # have drifted apart.
+          MIGRATION_TEST_DATABASE: required
         # -race backs the concurrency guarantees the libs advertise (casbin
         # client, audit writers); CI is the one place it always runs.
         run: go test ./... -count=1 -race

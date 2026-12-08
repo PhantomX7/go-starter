@@ -13,6 +13,7 @@ DATABASE_PASSWORD ?= postgres
 DATABASE_DATABASE ?= athleton
 DATABASE_SSLMODE  ?= disable
 name    		  ?= new_migration
+migration_module  ?=
 module_name       ?=
 model             ?= 1
 dto               ?= 1
@@ -43,9 +44,15 @@ run:
 	go run cmd/main.go
 
 # Usage: make migrate-create name=my_migration_name
+# Compares the committed migrations with the GORM models and writes a verified
+# up/down pair when they differ. Needs a local PostgreSQL whose role can create
+# databases, or Docker; it does not need the Atlas CLI. See cmd/migrate-create.
+# Fresh per-module chain: add migration_module=admin_role, then user, etc.
+# The module scope is cumulative; omit it for ordinary full-schema changes.
+migrate-create: export MIGRATION_NAME = $(name)
+migrate-create: export MIGRATION_MODULE = $(migration_module)
 migrate-create:
-	@echo "Creating new migration file..."
-	atlas migrate diff $(name) --env gorm 
+	@go run -mod=readonly ./cmd/migrate-create
 
 migrate-up:
 	@echo "Applying migrations..."
