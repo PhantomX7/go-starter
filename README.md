@@ -4,7 +4,7 @@ Go API service built on [gin](https://github.com/gin-gonic/gin), [GORM](https://
 
 ## Prerequisites
 
-- **Go** 1.26+ (toolchain pinned to 1.26.4 in `go.mod`)
+- **Go** 1.27+ (pinned to 1.27.4 in `go.mod`; with the default `GOTOOLCHAIN=auto` an older Go downloads it automatically, and CI reads the version from `go.mod`)
 - **PostgreSQL** 14+ (configurable via `DATABASE_DRIVER`)
 - **Atlas CLI** — `curl -sSf https://atlasgo.sh | sh` (used by `make migrate-up`, `migrate-down`, `migrate-status` and `migrate-hash`; creating a migration with `make migrate-create` does not need it)
 - **swag** (optional, for regenerating API docs) — `go install github.com/swaggo/swag/cmd/swag@latest`
@@ -12,7 +12,7 @@ Go API service built on [gin](https://github.com/gin-gonic/gin), [GORM](https://
 Dev tooling installed via Make targets:
 
 ```bash
-make lint-install    # golangci-lint v2.12.2
+make lint-install    # golangci-lint v2.15.0 (the version CI pins)
 make hooks-install   # lefthook + git hooks (pre-commit, pre-push)
 ```
 
@@ -35,6 +35,7 @@ cmd/              Entry points
   main.go           API server bootstrap (fx wiring)
   generate/         Module scaffolder — `make module module_name=foo`
   migrate-create/   Migration generator — `make migrate-create name=add_foo`
+                    (a separate Go module; see Migrations)
 database/
   main.go           Schema loader: prints the DDL for the models registered
                     in schemaModules()
@@ -177,6 +178,8 @@ make migrate-up
 4. applies the plan to prove that it closes the gap in both directions before writing anything.
 
 It needs a local PostgreSQL on a loopback `DATABASE_HOST` whose role can create databases (it creates and drops `athleton_migrate_*` databases and never touches `DATABASE_DATABASE`), or Docker as a fallback (a temporary `postgres:15` container).
+
+The tool is a separate Go module with its own `go.mod`, because one of its dependencies (pg-schema-diff) pulls in the end-of-life `pgx/v4`. Keeping it apart keeps that out of the server's dependency graph and vulnerability scans. `./...` from the root does not reach it, so `make test`, `make lint` and CI also run `go -C cmd/migrate-create test ./...` and lint it separately.
 
 A model only takes part once it is listed in `schemaModules()` in [database/main.go](database/main.go). `make module` adds new models there for you.
 

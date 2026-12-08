@@ -4,7 +4,10 @@ updates:
   # spanner), so group non-major bumps into one PR a week to keep review noise
   # down; majors still open individually since they may need code changes.
   - package-ecosystem: gomod
-    directory: "/"
+    # cmd/migrate-create is a separate module with its own go.mod.
+    directories:
+      - "/"
+      - "/cmd/migrate-create"
     schedule:
       interval: weekly
       day: monday

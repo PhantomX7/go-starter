@@ -8,11 +8,21 @@ pre-commit:
     2_vet:
       glob: "*.go"
       run: go vet ./...
+    # cmd/migrate-create is its own Go module, which ./... does not reach.
+    2_vet_migrate_create:
+      glob: "cmd/migrate-create/*.go"
+      run: go -C cmd/migrate-create vet ./...
     3_lint:
       glob: "*.go"
       run: golangci-lint run --fast-only ./...
+    3_lint_migrate_create:
+      glob: "cmd/migrate-create/*.go"
+      run: cd cmd/migrate-create && golangci-lint run --fast-only ./...
 
 pre-push:
   commands:
     test:
       run: go test ./...
+    # cmd/migrate-create is its own Go module, which ./... does not reach.
+    test-migrate-create:
+      run: go -C cmd/migrate-create test ./...

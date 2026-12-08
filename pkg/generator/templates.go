@@ -1,5 +1,10 @@
 package generator
 
+// The templates below write //go:generate directives as //go:{{"generate"}}.
+// `go generate` matches directives by line text, even inside string literals,
+// so a literal directive here would run moq against this package (with
+// {{.PascalCase}} as the interface name) and break `make mocks`.
+
 const moduleTemplate = `// Package {{.SnakeCase}} wires the {{.KebabCase}} module.
 package {{.SnakeCase}}
 
@@ -215,7 +220,7 @@ import (
 	"github.com/PhantomX7/athleton/pkg/response"
 )
 
-//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Service
+//go:{{"generate"}} go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Service
 
 // {{.PascalCase}}Service defines the business operations for {{.KebabCase}} resources.
 type {{.PascalCase}}Service interface {
@@ -325,7 +330,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:generate go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Repository
+//go:{{"generate"}} go tool moq -out mocks/mock.go -pkg mocks -fmt goimports . {{.PascalCase}}Repository
 
 // {{.PascalCase}}Repository defines the persistence operations for {{.KebabCase}} resources.
 type {{.PascalCase}}Repository interface {

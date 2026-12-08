@@ -31,6 +31,7 @@ GENERATOR_FLAGS := $(if $(filter 0 false no,$(model)),-model=false,) $(if $(filt
 
 dep:
 	go mod tidy
+	go -C cmd/migrate-create mod tidy
 
 vendor:
 	go mod vendor
@@ -49,10 +50,12 @@ run:
 # databases, or Docker; it does not need the Atlas CLI. See cmd/migrate-create.
 # Fresh per-module chain: add migration_module=admin_role, then user, etc.
 # The module scope is cumulative; omit it for ordinary full-schema changes.
+# The tool is its own Go module, so its dependencies (pg-schema-diff pulls in
+# the end-of-life pgx/v4) never reach the server's module graph.
 migrate-create: export MIGRATION_NAME = $(name)
 migrate-create: export MIGRATION_MODULE = $(migration_module)
 migrate-create:
-	@go run -mod=readonly ./cmd/migrate-create
+	@go -C cmd/migrate-create run -mod=readonly . -root ../..
 
 migrate-up:
 	@echo "Applying migrations..."
@@ -80,32 +83,41 @@ swag:
 swag-format:
 	swag fmt
 
+# cmd/migrate-create is a separate module, which ./... does not reach.
 lint:
 	@echo "Running golangci-lint..."
 	@golangci-lint run ./...
+	@cd cmd/migrate-create && golangci-lint run ./...
 
 lint-fix:
 	@echo "Running golangci-lint with --fix..."
 	@golangci-lint run --fix ./...
+	@cd cmd/migrate-create && golangci-lint run --fix ./...
 
 fmt:
 	@echo "Running formatters..."
 	@golangci-lint fmt
+	@cd cmd/migrate-create && golangci-lint fmt
 
+# Keep in step with the version pinned in .github/workflows/lint.yml.
 lint-install:
-	@echo "Installing golangci-lint v2.12.2..."
-	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+	@echo "Installing golangci-lint v2.15.0..."
+	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
 # Scan the dependency tree for known vulnerabilities. govulncheck is path-aware:
 # it only reports advisories that reach code the binary actually calls, so the
 # signal is low-noise. Run via `go run` so nothing needs installing first.
+# The second scan covers the dev-only migration tool. It reports the pgx/v4
+# advisories that have no fix, so it never fails the target (leading -).
 vuln:
 	@echo "Running govulncheck..."
 	@go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+	@echo "Running govulncheck on cmd/migrate-create (informational)..."
+	-@go -C cmd/migrate-create run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 hooks-install:
 	@echo "Installing lefthook and git hooks..."
-	@go install github.com/evilmartians/lefthook@latest
+	@go install github.com/evilmartians/lefthook/v2@latest
 	@lefthook install
 
 hooks-uninstall:
@@ -117,6 +129,7 @@ hooks-run:
 
 test:
 	go test ./... -coverprofile cp.out
+	go -C cmd/migrate-create test ./...
 
 test-html:
 	go test $$(go list ./... | grep -v /mock/) -coverprofile cp.out

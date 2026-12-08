@@ -14,16 +14,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.4'
+          go-version-file: go.mod
           cache: true
+          cache-dependency-path: '**/go.sum'
 
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: latest
+          # Pinned, and kept in step with `make lint-install`: formatter output
+          # changes between releases, so an unpinned CI disagrees with local runs.
+          version: v2.15.0
+          args: --timeout=5m
+
+      - name: Run golangci-lint (cmd/migrate-create)
+        # The migration tool is its own Go module, which ./... above does not
+        # reach. The root .golangci.yml still applies.
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          working-directory: cmd/migrate-create
           args: --timeout=5m

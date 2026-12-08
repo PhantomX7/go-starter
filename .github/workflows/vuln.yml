@@ -18,13 +18,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.4'
+          go-version-file: go.mod
           cache: true
+          cache-dependency-path: '**/go.sum'
 
       - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: Run govulncheck on cmd/migrate-create (informational)
+        # The dev-only migration tool is its own Go module and never ships to
+        # the VPS. Its pg-schema-diff dependency pulls in the end-of-life
+        # pgx/v4, whose advisories have no fix, so report without failing.
+        working-directory: cmd/migrate-create
+        continue-on-error: true
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

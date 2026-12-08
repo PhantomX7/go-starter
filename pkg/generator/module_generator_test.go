@@ -156,6 +156,19 @@ func TestGeneratedInterfacesAndTestsUseMoqMocks(t *testing.T) {
 	require.NotContains(t, serviceTest, "type mock")
 }
 
+func TestTemplatesSourceHasNoLiteralGoGenerateDirective(t *testing.T) {
+	t.Parallel()
+
+	// `go generate ./...` matches directives by line text, including lines
+	// inside the template string literals, so one here would break `make mocks`.
+	raw, err := os.ReadFile("templates.go")
+	require.NoError(t, err)
+	for i, line := range strings.Split(string(raw), "\n") {
+		require.False(t, strings.HasPrefix(line, "//go:generate"),
+			"templates.go:%d starts with //go:generate; write it as //go:{{\"generate\"}}", i+1)
+	}
+}
+
 // requireGeneratedModuleFiles asserts the full generated file layout exists
 // and that every file is non-empty.
 func requireGeneratedModuleFiles(t *testing.T, moduleDir string) {

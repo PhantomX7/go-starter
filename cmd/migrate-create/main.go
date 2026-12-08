@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 )
 
@@ -40,11 +42,15 @@ func targetSchema(ctx context.Context, root, module string) ([]byte, error) {
 }
 
 func run(ctx context.Context) (err error) {
-	desiredSQL, err := targetSchema(ctx, ".", os.Getenv("MIGRATION_MODULE"))
+	// This tool is its own Go module (see go.mod here), so the Makefile runs it
+	// from this directory and points it back at the project root.
+	root := flag.String("root", ".", "project root: the directory holding go.mod and database/")
+	flag.Parse()
+	desiredSQL, err := targetSchema(ctx, *root, os.Getenv("MIGRATION_MODULE"))
 	if err != nil {
 		return err
 	}
-	history, err := openMigrationHistory("database/migrations")
+	history, err := openMigrationHistory(filepath.Join(*root, "database", "migrations"))
 	if err != nil {
 		return err
 	}

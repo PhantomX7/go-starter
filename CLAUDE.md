@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Go 1.26 REST API (module `github.com/PhantomX7/athleton`): gin + GORM (PostgreSQL) + uber-go/fx, Atlas migrations, Casbin RBAC, JWT auth, S3 storage, Bleve search. `README.md` has the full Make target list and the authorization model; this file covers what you need across files to change code safely.
+Go 1.27 REST API (module `github.com/PhantomX7/athleton`): gin + GORM (PostgreSQL) + uber-go/fx, Atlas migrations, Casbin RBAC, JWT auth, S3 storage, Bleve search. `README.md` has the full Make target list and the authorization model; this file covers what you need across files to change code safely.
 
 ## Commands
 
@@ -13,7 +13,8 @@ make run                      # go run cmd/main.go (needs .env and a reachable P
 make test                     # go test ./... -coverprofile cp.out
 go test ./internal/modules/admin_role/service -run TestAdminRoleServiceIndex -count=1   # one test
 go test ./internal/integration/... -count=1                                             # HTTP-level suite
-make lint                     # golangci-lint v2 (make lint-fix to autofix, make fmt for gofmt+goimports)
+make lint                     # golangci-lint v2.15.0, pinned in CI too (make lint-fix to autofix, make fmt for gofmt+goimports)
+go -C cmd/migrate-create test ./... -count=1                                            # migration tool: its own Go module, outside ./...
 make swag                     # regenerate docs/ after changing handler annotations or response types
 make mocks                    # regenerate moq mocks after changing a mocked interface
 make gorm-gen                 # regenerate internal/generated after changing a model struct
@@ -25,6 +26,7 @@ make seed                     # seed root + admin users; fails without ADMIN_DEF
 ```
 
 - Repository and integration tests run on in-memory SQLite (`glebarez/sqlite`, pure Go), so they need neither Postgres nor Docker. The exception is `cmd/migrate-create`: its tests need a local PostgreSQL whose role can create databases, skip when none is reachable, and must run in CI (`MIGRATION_TEST_DATABASE=required`). CI additionally runs `-race`, which needs cgo and is not expected to work on every dev machine.
+- `cmd/migrate-create` is a **separate Go module** (own `go.mod`), so its dependencies, including pg-schema-diff's end-of-life `pgx/v4`, stay out of the server's module. Root `./...` commands skip it; run `go -C cmd/migrate-create <cmd> ./...` for it (`make test`, `make lint`, lefthook and CI already do). Changing the Go version means updating both `go.mod` files; CI reads it from the root `go.mod`.
 - `make migrate-create` is a Go program (`cmd/migrate-create`), not the Atlas CLI. It needs a local PostgreSQL on a loopback `DATABASE_HOST` whose role has CREATEDB, or Docker as a fallback. It works in throwaway `athleton_migrate_*` databases and never touches `DATABASE_DATABASE`. Only `migrate-up/-down/-status/-hash` need the Atlas CLI.
 - lefthook hooks run `golangci-lint fmt`, `go vet`, and fast lint on commit, and `go test ./...` on push. Fix failures rather than using `--no-verify`.
 - **Pushing to `main` deploys to the production VPS** (`.github/workflows/deploy.yml`, gated on tests). Do not push to `main` unless asked.

@@ -30,7 +30,7 @@ The schema source of truth is the GORM models in `internal/models/` plus the han
    ```
 
    It must print `Schema is synced. No migration needed.` If it writes files instead, delete that stray pair and restore `atlas.sum`: `git checkout database/migrations/atlas.sum` if your real migration is already committed, otherwise `make migrate-hash`. Then fix the mismatch and repeat.
-8. **Run the tests:** `go test ./cmd/migrate-create/ ./database/ -count=1`, then `make test`.
+8. **Run the tests:** `go -C cmd/migrate-create test ./... -count=1` and `go test ./database/ -count=1`, then `make test` (it runs both modules).
 9. **Apply locally:** `make migrate-up` (needs the Atlas CLI; `make migrate-status` shows what is pending).
 
 Commit the model change and its migration together. The drift test fails on a model change that has no migration.
@@ -89,5 +89,6 @@ make migrate-up | migrate-status             # Atlas CLI + .env DATABASE_*
 make migrate-down                            # Atlas CLI, `gorm` env in atlas.hcl
 make migrate-hash                            # only after editing a NEW, unapplied file
 make gorm-gen                                # refresh internal/generated
-go test ./cmd/migrate-create/ ./database/ -count=1   # drift check + schema loader tests
+go -C cmd/migrate-create test ./... -count=1        # drift check (the tool is its own Go module)
+go test ./database/ -count=1                        # schema loader tests
 ```
