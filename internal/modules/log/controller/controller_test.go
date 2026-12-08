@@ -32,19 +32,19 @@ func TestLogControllerIndexReturnsPaginatedResponse(t *testing.T) {
 			require.Equal(t, "created_at asc", pg.Order)
 
 			return []*models.Log{
-					{
-						ID:         1,
-						Action:     models.LogActionCreate,
-						EntityType: models.LogEntityTypeUser,
-						EntityID:   11,
-						Message:    "created user",
-						Timestamp:  models.Timestamp{CreatedAt: createdAt},
-					},
-				}, response.Meta{
-					Total:  23,
-					Offset: 10,
-					Limit:  5,
-				}, nil
+				{
+					ID:         1,
+					Action:     models.LogActionCreate,
+					EntityType: models.LogEntityTypeUser,
+					EntityID:   11,
+					Message:    "created user",
+					Timestamp:  models.Timestamp{CreatedAt: createdAt},
+				},
+			}, response.Meta{
+				Total:  23,
+				Offset: 10,
+				Limit:  5,
+			}, nil
 		},
 	}
 

@@ -48,12 +48,12 @@ func TestAdminRoleControllerIndexReturnsPaginatedResponse(t *testing.T) {
 			require.Equal(t, 4, pg.Offset)
 			require.Equal(t, "name asc", pg.Order)
 			return []*models.AdminRole{
-					{ID: 1, Name: "Manager", IsActive: true},
-				}, response.Meta{
-					Total:  7,
-					Offset: 4,
-					Limit:  2,
-				}, nil
+				{ID: 1, Name: "Manager", IsActive: true},
+			}, response.Meta{
+				Total:  7,
+				Offset: 4,
+				Limit:  2,
+			}, nil
 		},
 	}
 

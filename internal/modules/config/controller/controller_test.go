@@ -32,12 +32,12 @@ func TestConfigControllerIndexReturnsPaginatedResponse(t *testing.T) {
 			require.Equal(t, "key asc", pg.Order)
 
 			return []*models.Config{
-					{Key: "site_name", Value: "Athleton"},
-				}, response.Meta{
-					Total:  8,
-					Offset: 6,
-					Limit:  3,
-				}, nil
+				{Key: "site_name", Value: "Athleton"},
+			}, response.Meta{
+				Total:  8,
+				Offset: 6,
+				Limit:  3,
+			}, nil
 		},
 	}
 

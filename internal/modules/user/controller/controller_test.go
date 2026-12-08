@@ -45,12 +45,12 @@ func TestUserControllerIndexReturnsPaginatedResponse(t *testing.T) {
 			require.Equal(t, 3, pg.Offset)
 			require.Equal(t, "username asc", pg.Order)
 			return []*models.User{
-					{ID: 1, Username: "alice", Name: "Alice", Email: "alice@example.com", Phone: "081", Role: models.UserRoleUser},
-				}, response.Meta{
-					Total:  5,
-					Offset: 3,
-					Limit:  2,
-				}, nil
+				{ID: 1, Username: "alice", Name: "Alice", Email: "alice@example.com", Phone: "081", Role: models.UserRoleUser},
+			}, response.Meta{
+				Total:  5,
+				Offset: 3,
+				Limit:  2,
+			}, nil
 		},
 	}
 
